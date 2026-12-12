@@ -1,0 +1,245 @@
+{
+  "manifest_version": 1,
+  "name": "Company Lookup",
+  "version": "0.1.0",
+  "description": "Fills a company's name, address, REGON and KRS from its NIP, using the Polish VAT taxpayer register, or from an EU VAT number, using VIES.",
+  "icons": {
+    "48": "assets/icon-48.svg"
+  },
+  "attricat": {
+    "id": "attricat-nip-lookup",
+    "host_api": ">=1.2.0, <2.0.0"
+  },
+  "permissions": [
+    "attricat.read",
+    "attricat.write",
+    "network.request",
+    "storage.extension",
+    "logging.write",
+    "client.commands",
+    "client.form_assist",
+    "client.record_action",
+    "client.notification",
+    "client.refresh"
+  ],
+  "host_permissions": [
+    {
+      "id": "polish-vat-register",
+      "matches": [
+        "https://wykazpodatnikowvat.mf.gov.pl/api/search/nip/*"
+      ],
+      "methods": [
+        "GET"
+      ],
+      "allow_query": true,
+      "max_response_bytes": 262144,
+      "timeout_ms": 2500,
+      "rate_limit": {
+        "requests": 100,
+        "per_seconds": 86400
+      }
+    },
+    {
+      "id": "vies",
+      "matches": [
+        "https://ec.europa.eu/taxation_customs/vies/rest-api/ms/*"
+      ],
+      "methods": [
+        "GET"
+      ],
+      "max_response_bytes": 65536,
+      "timeout_ms": 2500,
+      "rate_limit": {
+        "requests": 30,
+        "per_seconds": 60
+      }
+    }
+  ],
+  "artifacts": [
+    {
+      "id": "server",
+      "kind": "server_wasm",
+      "path": "dist/server.wasm"
+    }
+  ],
+  "server": {
+    "commands": [
+      {
+        "id": "propose-company",
+        "handler": "propose-company",
+        "request_schema": {
+          "type": "object",
+          "required": [
+            "version",
+            "assist",
+            "blueprint",
+            "record_id",
+            "context_id",
+            "values",
+            "edited"
+          ],
+          "properties": {
+            "version": {
+              "const": 1
+            },
+            "values": {
+              "type": "object"
+            },
+            "edited": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "response_schema": {
+          "type": "object",
+          "required": [
+            "proposals"
+          ]
+        },
+        "max_response_bytes": 16384
+      },
+      {
+        "id": "fill-record-action",
+        "handler": "fill-record-action",
+        "request_schema": {
+          "type": "object",
+          "required": [
+            "action_id",
+            "blueprint_id",
+            "blueprint_version",
+            "context_id",
+            "record_ids"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "action_id": {
+              "type": "string"
+            },
+            "outlet": {
+              "type": "string"
+            },
+            "context_version": {
+              "type": "integer"
+            },
+            "blueprint_id": {
+              "type": "string",
+              "minLength": 36,
+              "maxLength": 36
+            },
+            "blueprint_version": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "context_id": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "record_ids": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 36,
+                "maxLength": 36
+              },
+              "minItems": 1,
+              "maxItems": 1
+            },
+            "locale": {
+              "type": "string"
+            }
+          }
+        },
+        "response_schema": {
+          "type": "object",
+          "required": [
+            "notification",
+            "refresh"
+          ],
+          "properties": {
+            "notification": {
+              "type": "object",
+              "required": [
+                "message",
+                "severity"
+              ],
+              "properties": {
+                "message": {
+                  "type": "string"
+                },
+                "severity": {
+                  "type": "string"
+                }
+              }
+            },
+            "refresh": {
+              "type": "boolean"
+            }
+          }
+        }
+      }
+    ]
+  },
+  "ui": [
+    {
+      "id": "company",
+      "version": 1,
+      "kind": "form_assist",
+      "outlet": "record_form",
+      "view": "detail",
+      "form_assist": {
+        "command": "propose-company",
+        "watch": [
+          "nip"
+        ],
+        "proposes": [
+          "name",
+          "street",
+          "post_code",
+          "city"
+        ]
+      }
+    },
+    {
+      "id": "registry-numbers",
+      "version": 1,
+      "kind": "form_assist",
+      "outlet": "record_form",
+      "view": "detail",
+      "form_assist": {
+        "command": "propose-company",
+        "watch": [
+          "nip"
+        ],
+        "proposes": [
+          "regon",
+          "krs"
+        ]
+      }
+    },
+    {
+      "id": "fill-from-register",
+      "version": 1,
+      "kind": "action",
+      "outlet": "record_action",
+      "view": "detail",
+      "title": "Fill from register",
+      "icon": "refresh",
+      "invoke": {
+        "command": "fill-record-action"
+      },
+      "when": {
+        "requires_write": true
+      },
+      "translations": {
+        "pl": {
+          "title": "Uzupełnij z rejestru"
+        }
+      }
+    }
+  ]
+}
