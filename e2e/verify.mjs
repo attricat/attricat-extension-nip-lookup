@@ -78,7 +78,7 @@ const password = readFileSync(`${worktree}/.secrets/bootstrap_owner_password`, '
 await api('POST', '/auth/login', { login_identifier: 'default.local', email: owner, password });
 
 step('side-load the extension, grant and enable it');
-const installed = await api('GET', '/extensions');
+const installed = (await api('GET', '/extensions')).items;
 if (installed.some((item) => item.extension_id === extensionId)) {
   await api('POST', `/extensions/${extensionId}/disable`, undefined, { expect: [200, 409, 422] });
   await api('DELETE', `/extensions/${extensionId}`);
@@ -95,7 +95,7 @@ const installation = (await api('GET', `/extensions/${extensionId}`)).installati
 assert.equal(installation.state, 'enabled');
 
 step('create a company blueprint that lists both assists and the action');
-const context = (await api('GET', '/contexts')).find((item) => item.code === 'default');
+const context = (await api('GET', '/contexts')).items.find((item) => item.code === 'default');
 const blueprintCode = `nip_company_${suffix}`;
 const created = await api('POST', '/blueprints', {
   definition: `format_version: 1
@@ -124,7 +124,7 @@ const assist = async (id, values, edited = []) => {
   // The first call compiles the component, which can outlast the form's
   // three seconds; the form would simply ask again on the next change.
   for (let attempt = 0; ; attempt += 1) {
-    const answer = await api('POST', '/v1/records/form-assist', {
+    const answer = await api('POST', '/records/form-assist', {
       extension_id: extensionId,
       id,
       blueprint_id: blueprint.id,
@@ -139,7 +139,7 @@ const assist = async (id, values, edited = []) => {
 };
 
 step('both assists are offered for the blueprint');
-const offered = (await api('GET', `/v1/records/form-assists?blueprint_id=${blueprint.id}&blueprint_version=${blueprint.version}`)).assists;
+const offered = (await api('GET', `/records/form-assists?blueprint_id=${blueprint.id}&blueprint_version=${blueprint.version}`)).assists;
 assert.deepEqual(offered.map((item) => item.id).sort(), ['company', 'registry-numbers']);
 
 step('a NIP proposes the name and the address in separate fields');
@@ -180,13 +180,13 @@ const attributes = Object.fromEntries(
   (await api('GET', `/blueprints/${blueprint.id}/versions/${blueprint.version}`)).attributes.map((attribute) => [attribute.id, attribute.code]),
 );
 const values = async (recordId) => {
-  const current = await api('GET', `/records/${recordId}/values/current`);
+  const current = (await api('GET', `/records/${recordId}/values/current`)).items;
   return Object.fromEntries(
     current.filter((value) => value.context_id === context.id && value.active !== false).map((value) => [attributes[value.attribute_id], value.value]),
   );
 };
 const record = async (recordValues) =>
-  (await api('POST', '/v1/records', { blueprint: { code: blueprintCode }, values: recordValues })).id;
+  (await api('POST', '/records', { blueprint: { code: blueprintCode }, values: recordValues })).id;
 const fill = (recordId, locale = 'en') =>
   api('POST', `/extensions/${extensionId}/fill-from-register/command`, {
     release_id: installation.installed_release_id,
